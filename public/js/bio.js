@@ -9,7 +9,79 @@ export const ICONS = {
   'message-circle': `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z"/></svg>`,
   link: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
   user: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+  qr: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M17 17h4"/><path d="M14 20h3"/><path d="M20 14v3"/></svg>`,
+  copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+  download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+  close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
 };
+
+/**
+ * Normalize bio slug on client
+ */
+export function normalizeBioSlug(slug) {
+  return String(slug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Build public path and full URL for a Bio
+ */
+export function getBioPublicPath(slug) {
+  const clean = String(slug || '').trim();
+  if (!clean || clean === 'default') return '/';
+  return `/u/${encodeURIComponent(clean)}`;
+}
+
+export function getBioPublicUrl(slug) {
+  return `${window.location.origin}${getBioPublicPath(slug)}`;
+}
+
+/**
+ * Build backend QR endpoint URL for SVG/PNG preview or download
+ */
+export function getBioQrEndpoint(slug, { format = 'svg', download = false, size = 400, isSaved = true } = {}) {
+  const clean = String(slug || '').trim() || 'default';
+  const base = isSaved ? `/api/bios/${encodeURIComponent(clean)}/qr` : '/api/qr';
+  const params = new URLSearchParams({
+    format,
+    size: String(size),
+    origin: window.location.origin,
+  });
+  if (!isSaved) {
+    params.set('slug', clean);
+  }
+  if (download) {
+    params.set('download', '1');
+  }
+  return `${base}?${params.toString()}`;
+}
+
+/**
+ * Copy text to clipboard with fallback for non-secure contexts
+ */
+export async function copyTextToClipboard(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text);
+    return true;
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  const ok = document.execCommand('copy');
+  textarea.remove();
+  if (!ok) {
+    throw new Error('Không thể sao chép vào clipboard');
+  }
+  return true;
+}
 
 /**
  * Get icon SVG string
@@ -132,6 +204,16 @@ export function renderBioCard(bio) {
   return `
     <main class="card" data-cover="${coverTheme}">
       <div class="cover" aria-hidden="true"></div>
+      <button
+        type="button"
+        class="card-qr-btn"
+        data-qr-trigger
+        title="Mã QR chia sẻ Bio"
+        aria-label="Hiển thị mã QR chia sẻ Bio"
+      >
+        ${ICONS.qr}
+        <span>QR</span>
+      </button>
       <header class="head">
         <div class="avatar">
           <img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" onerror="this.src='/assets/images/avatar.jpg'">
@@ -144,6 +226,120 @@ export function renderBioCard(bio) {
       ${rowsHtml}
     </main>
   `;
+}
+
+/**
+ * Open QR Code Modal for a Bio profile
+ */
+export function openQrModal(bio = {}, { isSaved = true } = {}) {
+  const existing = document.getElementById('bio-qr-modal');
+  if (existing) existing.remove();
+
+  const coverTheme = bio.coverTheme || 'ocean';
+  const name = bio.name || 'Người dùng';
+  const subtitle = [bio.role, bio.company].filter(Boolean).join(' • ');
+  const avatarUrl = bio.avatarUrl || '/assets/images/avatar.jpg';
+  const rawSlug = String(bio.slug || '').trim();
+  const slug = rawSlug === 'default' ? 'default' : normalizeBioSlug(rawSlug) || 'default';
+
+  const publicUrl = getBioPublicUrl(slug);
+  const qrPreviewUrl = getBioQrEndpoint(slug, { format: 'svg', size: 320, isSaved });
+  const qrPngDownloadUrl = getBioQrEndpoint(slug, { format: 'png', download: true, size: 600, isSaved });
+  const qrSvgDownloadUrl = getBioQrEndpoint(slug, { format: 'svg', download: true, size: 600, isSaved });
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'bio-qr-modal';
+  backdrop.className = 'qr-modal-backdrop';
+  backdrop.setAttribute('role', 'dialog');
+  backdrop.setAttribute('aria-modal', 'true');
+  backdrop.setAttribute('aria-label', `Mã QR của ${name}`);
+
+  backdrop.innerHTML = `
+    <div class="qr-modal" data-cover="${escapeHtml(coverTheme)}">
+      <button type="button" class="qr-modal-close" aria-label="Đóng">${ICONS.close}</button>
+
+      <div class="qr-modal-profile">
+        <img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" onerror="this.src='/assets/images/avatar.jpg'">
+        <div>
+          <div class="qr-modal-name">${escapeHtml(name)}</div>
+          ${subtitle ? `<div class="qr-modal-sub">${escapeHtml(subtitle)}</div>` : ''}
+        </div>
+      </div>
+
+      <div class="qr-frame">
+        <img src="${escapeHtml(qrPreviewUrl)}" alt="Mã QR cho ${escapeHtml(name)}">
+      </div>
+      <p class="qr-caption">Quét mã QR để mở nhanh trang Bio cá nhân</p>
+
+      <div class="qr-url-box">
+        <span class="qr-url-text" title="${escapeHtml(publicUrl)}">${escapeHtml(publicUrl)}</span>
+        <button type="button" class="qr-copy-btn">
+          ${ICONS.copy}
+          <span>Sao chép</span>
+        </button>
+      </div>
+
+      <div class="qr-modal-actions">
+        <a class="btn primary" href="${escapeHtml(qrPngDownloadUrl)}" download="qr-${escapeHtml(slug)}.png">
+          ${ICONS.download}
+          Tải PNG
+        </a>
+        <a class="btn ghost" href="${escapeHtml(qrSvgDownloadUrl)}" download="qr-${escapeHtml(slug)}.svg">
+          ${ICONS.download}
+          Tải SVG
+        </a>
+      </div>
+    </div>
+  `;
+
+  const closeModal = () => {
+    document.removeEventListener('keydown', onKeyDown);
+    backdrop.remove();
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') closeModal();
+  };
+
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) closeModal();
+  });
+  backdrop.querySelector('.qr-modal-close').addEventListener('click', closeModal);
+
+  const copyBtn = backdrop.querySelector('.qr-copy-btn');
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await copyTextToClipboard(publicUrl);
+      const labelEl = copyBtn.querySelector('span');
+      if (labelEl) labelEl.textContent = 'Đã sao chép';
+      copyBtn.classList.add('copied');
+      setTimeout(() => {
+        if (labelEl) labelEl.textContent = 'Sao chép';
+        copyBtn.classList.remove('copied');
+      }, 2000);
+    } catch (err) {
+      console.error('Copy failed:', err);
+    }
+  });
+
+  document.addEventListener('keydown', onKeyDown);
+  document.body.appendChild(backdrop);
+}
+
+/**
+ * Delegate clicks on [data-qr-trigger] inside a container
+ */
+export function bindQrTriggers(container, getBio, options = {}) {
+  if (!container) return;
+  container.addEventListener('click', (e) => {
+    const trigger = e.target.closest('[data-qr-trigger]');
+    if (!trigger) return;
+    const bio = typeof getBio === 'function' ? getBio() : getBio;
+    const isSaved = typeof options.isSaved === 'function'
+      ? options.isSaved(bio)
+      : (options.isSaved !== false);
+    openQrModal(bio, { isSaved });
+  });
 }
 
 function escapeHtml(str) {
@@ -188,6 +384,7 @@ export async function initBioPage() {
     document.body.setAttribute('data-cover', bio.coverTheme || 'ocean');
 
     container.innerHTML = renderBioCard(bio);
+    bindQrTriggers(container, () => bio, { isSaved: true });
   } catch (error) {
     console.error('Lỗi khi tải thông tin Bio:', error);
     container.innerHTML = `

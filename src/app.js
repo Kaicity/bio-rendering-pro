@@ -7,6 +7,7 @@ import { createRouteHandler } from 'uploadthing/express';
 import { uploadRouter } from './services/uploadService.js';
 import bioRoutes from './routes/bioRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
+import qrRoutes from './routes/qrRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -43,6 +44,7 @@ try {
 // REST API routes
 app.use('/api', bioRoutes);
 app.use('/api', uploadRoutes);
+app.use('/api', qrRoutes);
 
 // User Profile Vanity URL: /u/:slug -> renders public/index.html
 app.get('/u/:slug', (req, res) => {

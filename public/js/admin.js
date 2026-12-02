@@ -1,9 +1,20 @@
-import { renderBioCard, ICONS } from '/js/bio.js';
+import {
+  renderBioCard,
+  ICONS,
+  openQrModal,
+  bindQrTriggers,
+  getBioPublicPath,
+  getBioPublicUrl,
+  getBioQrEndpoint,
+  normalizeBioSlug,
+  copyTextToClipboard,
+} from '/js/bio.js';
 
 // State
 let allBios = [];
 let currentBio = null;
 let isNewProfile = false;
+let qrPreviewTimer = null;
 
 // DOM Elements
 const profileSelect = document.getElementById('profile-select');
@@ -38,6 +49,15 @@ const btnAddCustomLink = document.getElementById('btn-add-custom-link');
 const mongoBadge = document.getElementById('mongo-status-badge');
 const uploadthingBadge = document.getElementById('uploadthing-status-badge');
 const publicLinkAnchor = document.getElementById('public-link-anchor');
+
+// QR Elements
+const adminQrPreviewImg = document.getElementById('admin-qr-preview-img');
+const adminQrUrlText = document.getElementById('admin-qr-url-text');
+const btnCopyBioUrl = document.getElementById('btn-copy-bio-url');
+const btnDownloadQrPng = document.getElementById('btn-download-qr-png');
+const btnDownloadQrSvg = document.getElementById('btn-download-qr-svg');
+const btnOpenQrModal = document.getElementById('btn-open-qr-modal');
+const btnPreviewQr = document.getElementById('btn-preview-qr');
 
 /**
  * Toast Notification Helper
@@ -137,18 +157,84 @@ function getFormData() {
   };
 }
 
+function resolveEffectiveSlug(data) {
+  const raw = String(data?.slug || '').trim();
+  if (raw === 'default') return 'default';
+  return normalizeBioSlug(raw || data?.name) || 'default';
+}
+
+function isCurrentSlugSaved(slug) {
+  return !isNewProfile && Boolean(currentBio?.slug) && currentBio.slug === slug;
+}
+
+function updateQrSection(data, immediate = false) {
+  const slug = resolveEffectiveSlug(data);
+  const saved = isCurrentSlugSaved(slug);
+  const publicUrl = getBioPublicUrl(slug);
+
+  if (adminQrUrlText) {
+    adminQrUrlText.textContent = publicUrl;
+    adminQrUrlText.title = publicUrl;
+  }
+
+  if (btnDownloadQrPng) {
+    btnDownloadQrPng.href = getBioQrEndpoint(slug, {
+      format: 'png',
+      download: true,
+      size: 600,
+      isSaved: saved,
+    });
+    btnDownloadQrPng.download = `qr-${slug}.png`;
+  }
+
+  if (btnDownloadQrSvg) {
+    btnDownloadQrSvg.href = getBioQrEndpoint(slug, {
+      format: 'svg',
+      download: true,
+      size: 600,
+      isSaved: saved,
+    });
+    btnDownloadQrSvg.download = `qr-${slug}.svg`;
+  }
+
+  const applyQrImg = () => {
+    if (!adminQrPreviewImg) return;
+    const nextSrc = getBioQrEndpoint(slug, {
+      format: 'svg',
+      size: 280,
+      isSaved: saved,
+    });
+    if (adminQrPreviewImg.getAttribute('src') !== nextSrc) {
+      adminQrPreviewImg.src = nextSrc;
+    }
+  };
+
+  if (qrPreviewTimer) {
+    clearTimeout(qrPreviewTimer);
+    qrPreviewTimer = null;
+  }
+
+  if (immediate === true) {
+    applyQrImg();
+  } else {
+    qrPreviewTimer = setTimeout(applyQrImg, 160);
+  }
+}
+
 /**
  * Update the live card preview instantly
  */
-function updateLivePreview() {
+function updateLivePreview(immediateQr = false) {
   const data = getFormData();
-  previewWrap.innerHTML = renderBioCard(data);
+  const effectiveSlug = resolveEffectiveSlug(data);
+  previewWrap.innerHTML = renderBioCard({ ...data, slug: effectiveSlug });
 
   // Update public link anchor
-  const slug = data.slug || 'default';
-  const url = slug === 'default' ? '/' : `/u/${slug}`;
+  const url = getBioPublicPath(effectiveSlug);
   publicLinkAnchor.href = url;
   publicLinkAnchor.textContent = url;
+
+  updateQrSection(data, immediateQr === true);
 }
 
 /**
@@ -185,7 +271,7 @@ function populateForm(bio) {
   btnDeleteProfile.style.display = allBios.length > 1 ? 'inline-flex' : 'none';
   btnSetDefault.style.display = bio.isDefault ? 'none' : 'inline-flex';
 
-  updateLivePreview();
+  updateLivePreview(true);
 }
 
 /**
@@ -472,14 +558,30 @@ function prepareNewProfile() {
   btnSetDefault.style.display = 'none';
 
   uploadStatusText.textContent = '';
-  updateLivePreview();
+  updateLivePreview(true);
   showToast('Đã mở biểu mẫu tạo Bio mới. Hãy điền thông tin và nhấn "Lưu thông tin Bio".', 'info');
+}
+
+function openCurrentBioQrModal() {
+  const data = getFormData();
+  const slug = resolveEffectiveSlug(data);
+  openQrModal({ ...data, slug }, { isSaved: isCurrentSlugSaved(slug) });
 }
 
 // Initial Setup
 export function initAdmin() {
   loadSystemStatus();
   loadBios();
+
+  // QR button inside Live Preview card
+  bindQrTriggers(
+    previewWrap,
+    () => {
+      const data = getFormData();
+      return { ...data, slug: resolveEffectiveSlug(data) };
+    },
+    { isSaved: (bio) => isCurrentSlugSaved(bio.slug) }
+  );
 
   // Profile selector change
   profileSelect.addEventListener('change', () => {
@@ -497,6 +599,19 @@ export function initAdmin() {
     updateLivePreview();
   });
 
+  btnOpenQrModal?.addEventListener('click', openCurrentBioQrModal);
+  btnPreviewQr?.addEventListener('click', openCurrentBioQrModal);
+  btnCopyBioUrl?.addEventListener('click', async () => {
+    const slug = resolveEffectiveSlug(getFormData());
+    const url = getBioPublicUrl(slug);
+    try {
+      await copyTextToClipboard(url);
+      showToast('Đã sao chép đường dẫn Bio!', 'success');
+    } catch (err) {
+      showToast('Không thể sao chép link: ' + err.message, 'error');
+    }
+  });
+
   // Real-time inputs
   [
     inputName,
@@ -509,10 +624,10 @@ export function initAdmin() {
     inputAvatarUrl,
     inputCallLabel,
     inputEmailLabel,
-  ].forEach((el) => el.addEventListener('input', updateLivePreview));
+  ].forEach((el) => el.addEventListener('input', () => updateLivePreview(false)));
 
-  checkCall.addEventListener('change', updateLivePreview);
-  checkEmail.addEventListener('change', updateLivePreview);
+  checkCall.addEventListener('change', () => updateLivePreview(false));
+  checkEmail.addEventListener('change', () => updateLivePreview(false));
 
   // Avatar file input change
   avatarFileInput.addEventListener('change', (e) => {
@@ -525,14 +640,13 @@ export function initAdmin() {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.theme-option').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
-      updateLivePreview();
+      updateLivePreview(false);
     });
   });
 
   // View live button
   btnViewLive.addEventListener('click', () => {
     const slug = currentBio?.slug || 'default';
-    const url = slug === 'default' ? '/' : `/u/${slug}`;
-    window.open(url, '_blank');
+    window.open(getBioPublicPath(slug), '_blank');
   });
 }

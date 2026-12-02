@@ -18,37 +18,37 @@
 }
 
 /* Theme variations */
-body[data-cover="ocean"], .card[data-cover="ocean"] {
+body[data-cover="ocean"], .card[data-cover="ocean"], .qr-modal[data-cover="ocean"] {
   --accent: #0e6f8a;
   --soft: #eaf4f7;
   --cover-grad: radial-gradient(circle at 85% 0%, rgba(255, 255, 255, .28), transparent 45%), linear-gradient(135deg, #0b4f66, #0e8aa6);
 }
 
-body[data-cover="navy"], .card[data-cover="navy"] {
+body[data-cover="navy"], .card[data-cover="navy"], .qr-modal[data-cover="navy"] {
   --accent: #1e3a8a;
   --soft: #eff6ff;
   --cover-grad: radial-gradient(circle at 85% 0%, rgba(255, 255, 255, .28), transparent 45%), linear-gradient(135deg, #0f172a, #1e3a8a);
 }
 
-body[data-cover="emerald"], .card[data-cover="emerald"] {
+body[data-cover="emerald"], .card[data-cover="emerald"], .qr-modal[data-cover="emerald"] {
   --accent: #059669;
   --soft: #ecfdf5;
   --cover-grad: radial-gradient(circle at 85% 0%, rgba(255, 255, 255, .28), transparent 45%), linear-gradient(135deg, #064e3b, #10b981);
 }
 
-body[data-cover="sunset"], .card[data-cover="sunset"] {
+body[data-cover="sunset"], .card[data-cover="sunset"], .qr-modal[data-cover="sunset"] {
   --accent: #d97706;
   --soft: #fffbeb;
   --cover-grad: radial-gradient(circle at 85% 0%, rgba(255, 255, 255, .28), transparent 45%), linear-gradient(135deg, #b91c1c, #f59e0b);
 }
 
-body[data-cover="purple"], .card[data-cover="purple"] {
+body[data-cover="purple"], .card[data-cover="purple"], .qr-modal[data-cover="purple"] {
   --accent: #7c3aed;
   --soft: #f5f3ff;
   --cover-grad: radial-gradient(circle at 85% 0%, rgba(255, 255, 255, .28), transparent 45%), linear-gradient(135deg, #4c1d95, #8b5cf6);
 }
 
-body[data-cover="charcoal"], .card[data-cover="charcoal"] {
+body[data-cover="charcoal"], .card[data-cover="charcoal"], .qr-modal[data-cover="charcoal"] {
   --accent: #334155;
   --soft: #f1f5f9;
   --cover-grad: radial-gradient(circle at 85% 0%, rgba(255, 255, 255, .28), transparent 45%), linear-gradient(135deg, #0f172a, #334155);
@@ -486,4 +486,219 @@ a:focus-visible {
     height: 480px;
     min-height: 480px;
   }
+}
+
+/* ========================================================
+   QR SHARE BUTTON & MODAL
+   ======================================================== */
+.card-qr-btn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #ffffff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.card-qr-btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.card-qr-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.card-qr-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.qr-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  animation: qrFadeIn 0.2s ease both;
+}
+
+.qr-modal {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  padding: 24px 22px 22px;
+  box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.45);
+  text-align: center;
+  animation: rise 0.25s cubic-bezier(.2, .7, .2, 1) both;
+}
+
+.qr-modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.qr-modal-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.qr-modal-close:hover {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.qr-modal-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding-right: 32px;
+  margin-bottom: 18px;
+}
+
+.qr-modal-profile img {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--accent);
+  flex: none;
+}
+
+.qr-modal-name {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.qr-modal-sub {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.qr-frame {
+  width: 220px;
+  height: 220px;
+  margin: 0 auto 10px;
+  padding: 12px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px -12px rgba(19, 41, 61, 0.25);
+  display: grid;
+  place-items: center;
+}
+
+.qr-frame img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.qr-caption {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.qr-url-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+
+.qr-url-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.qr-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex: none;
+  transition: all 0.15s ease;
+}
+
+.qr-copy-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.qr-copy-btn:hover {
+  background: var(--soft);
+}
+
+.qr-copy-btn.copied {
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #a7f3d0;
+}
+
+.qr-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@keyframes qrFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

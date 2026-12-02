@@ -3,6 +3,22 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { Bio } from '../models/Bio.js';
 import { isMongoConnected } from '../config/db.js';
+import { normalizeSlug } from './qrService.js';
+
+function enrichBioWithLinks(bio) {
+  if (!bio) return bio;
+  const slug = bio.slug || 'default';
+  return {
+    ...bio,
+    publicPath: slug === 'default' ? '/' : `/u/${encodeURIComponent(slug)}`,
+    qrUrl: `/api/bios/${encodeURIComponent(slug)}/qr`,
+  };
+}
+
+function stripComputedFields(data) {
+  const { publicPath, qrUrl, ...clean } = data || {};
+  return clean;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -112,12 +128,12 @@ export async function getAllBios() {
   if (isMongoConnected()) {
     try {
       const bios = await Bio.find().sort({ isDefault: -1, updatedAt: -1 });
-      return bios.map((b) => b.toPublicJSON());
+      return bios.map((b) => enrichBioWithLinks(b.toPublicJSON()));
     } catch (e) {
       console.warn('⚠️  Lỗi truy vấn MongoDB, sử dụng file dự phòng:', e.message);
     }
   }
-  return readFallbackData();
+  return readFallbackData().map(enrichBioWithLinks);
 }
 
 /**
@@ -132,16 +148,17 @@ export async function getBioBySlugOrId(identifier) {
       if (!bio && identifier.match(/^[0-9a-fA-F]{24}$/)) {
         bio = await Bio.findById(identifier);
       }
-      if (bio) return bio.toPublicJSON();
+      if (bio) return enrichBioWithLinks(bio.toPublicJSON());
     } catch (e) {
       console.warn('⚠️  Lỗi tìm kiếm MongoDB:', e.message);
     }
   }
 
   const list = readFallbackData();
-  return list.find(
+  const found = list.find(
     (b) => b.slug?.toLowerCase() === identifier.toLowerCase() || b.id === identifier || b._id === identifier
-  ) || null;
+  );
+  return found ? enrichBioWithLinks(found) : null;
 }
 
 /**
@@ -154,7 +171,7 @@ export async function getDefaultBio() {
       if (!bio) {
         bio = await Bio.findOne().sort({ updatedAt: -1 });
       }
-      if (bio) return bio.toPublicJSON();
+      if (bio) return enrichBioWithLinks(bio.toPublicJSON());
     } catch (e) {
       console.warn('⚠️  Lỗi truy vấn default bio MongoDB:', e.message);
     }
@@ -162,25 +179,21 @@ export async function getDefaultBio() {
 
   const list = readFallbackData();
   const def = list.find((b) => b.isDefault);
-  return def || list[0] || DEFAULT_SEED[0];
+  return enrichBioWithLinks(def || list[0] || DEFAULT_SEED[0]);
 }
 
 /**
  * Create new bio
  */
-export async function createBio(data) {
-  // Normalize slug
-  let slug = (data.slug || data.name || 'user')
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/[\s_-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+export async function createBio(rawData) {
+  const data = stripComputedFields(rawData);
 
+  // Normalize slug
+  let slug = normalizeSlug(data.slug || data.name || 'user');
   if (!slug) slug = `bio-${Date.now()}`;
 
   // Check unique slug
-  let existing = await getBioBySlugOrId(slug);
+  const existing = await getBioBySlugOrId(slug);
   if (existing) {
     slug = `${slug}-${Math.floor(1000 + Math.random() * 9000)}`;
   }
@@ -200,7 +213,7 @@ export async function createBio(data) {
       list.unshift(publicObj);
       writeFallbackData(list);
 
-      return publicObj;
+      return enrichBioWithLinks(publicObj);
     } catch (e) {
       console.warn('⚠️  Lỗi tạo bio MongoDB:', e.message);
     }
@@ -216,13 +229,30 @@ export async function createBio(data) {
   };
   list.unshift(newBio);
   writeFallbackData(list);
-  return newBio;
+  return enrichBioWithLinks(newBio);
 }
 
 /**
  * Update bio
  */
-export async function updateBio(idOrSlug, updateData) {
+export async function updateBio(idOrSlug, rawUpdateData) {
+  const updateData = stripComputedFields(rawUpdateData);
+
+  if (updateData.slug !== undefined) {
+    const normalized = normalizeSlug(updateData.slug);
+    if (!normalized) {
+      throw new Error('Đường dẫn định danh (Slug) không hợp lệ.');
+    }
+    const current = await getBioBySlugOrId(idOrSlug);
+    const conflict = await getBioBySlugOrId(normalized);
+    const currentId = current?.id || current?._id;
+    const conflictId = conflict?.id || conflict?._id;
+    if (conflict && current && conflictId !== currentId && conflict.slug !== current.slug) {
+      throw new Error(`Đường dẫn "${normalized}" đã được sử dụng bởi hồ sơ khác.`);
+    }
+    updateData.slug = normalized;
+  }
+
   if (updateData.isDefault) {
     await unsetOtherDefaults(idOrSlug);
   }
@@ -244,7 +274,7 @@ export async function updateBio(idOrSlug, updateData) {
         const idx = list.findIndex((b) => b.slug === idOrSlug || b.id === idOrSlug || b._id === idOrSlug);
         if (idx !== -1) list[idx] = { ...list[idx], ...publicObj };
         writeFallbackData(list);
-        return publicObj;
+        return enrichBioWithLinks(publicObj);
       }
     } catch (e) {
       console.warn('⚠️  Lỗi cập nhật bio MongoDB:', e.message);
@@ -267,7 +297,7 @@ export async function updateBio(idOrSlug, updateData) {
     updatedAt: new Date().toISOString(),
   };
   writeFallbackData(list);
-  return list[idx];
+  return enrichBioWithLinks(list[idx]);
 }
 
 /**

@@ -224,6 +224,46 @@
           </div>
         </div>
 
+        <!-- 6. Auto QR Code Generator -->
+        <div class="admin-card-box">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;">
+            <h2 class="card-title" style="margin: 0;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M17 17h4"/><path d="M14 20h3"/><path d="M20 14v3"/></svg>
+              Mã QR Bio tự động
+            </h2>
+            <span class="qr-auto-badge">Tự động cập nhật theo Slug</span>
+          </div>
+          <p class="card-desc">Mỗi hồ sơ Bio được tự động tạo một mã QR riêng dẫn thẳng tới trang cá nhân của người dùng.</p>
+
+          <div class="admin-qr-wrap">
+            <div class="admin-qr-preview-box">
+              <img id="admin-qr-preview-img" src="/api/qr?slug=default&format=svg" alt="Mã QR Bio">
+            </div>
+            <div class="admin-qr-details">
+              <div class="admin-qr-url-row">
+                <span class="admin-qr-label">Đường dẫn mã QR trỏ tới:</span>
+                <div class="admin-qr-link-box">
+                  <code id="admin-qr-url-text">/</code>
+                  <button type="button" id="btn-copy-bio-url" class="nav-btn secondary" style="padding: 5px 10px; font-size: 12px;">
+                    Sao chép link
+                  </button>
+                </div>
+              </div>
+              <div class="admin-qr-actions">
+                <a id="btn-download-qr-png" class="nav-btn primary" href="/api/qr?slug=default&format=png&download=1" download="qr-bio.png">
+                  Tải QR (PNG)
+                </a>
+                <a id="btn-download-qr-svg" class="nav-btn secondary" href="/api/qr?slug=default&format=svg&download=1" download="qr-bio.svg">
+                  Tải QR (SVG)
+                </a>
+                <button type="button" id="btn-open-qr-modal" class="nav-btn secondary">
+                  Phóng to QR
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Sticky Save Action Bar -->
         <div class="sticky-save-bar">
           <div class="save-info">
@@ -245,6 +285,10 @@
       <aside class="preview-panel">
         <div class="preview-header">
           <span class="preview-title">Xem trước trực tiếp (Live Preview)</span>
+          <button type="button" id="btn-preview-qr" class="nav-btn secondary" style="padding: 5px 10px; font-size: 12px;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M17 17h4"/><path d="M14 20h3"/><path d="M20 14v3"/></svg>
+            Xem mã QR
+          </button>
         </div>
         <div class="preview-container">
           <div id="preview-card-wrap" style="width: 100%; max-width: 400px;">
